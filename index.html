@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ets GOOD DAV NET — E-Wallet</title>
+<style>
+:root {--primary:#0b6efd; --secondary:#f0b429; --bg:#f9f9fb; --text:#222;}
+body {font-family:'Poppins',sans-serif; margin:0; background:var(--bg); color:var(--text);}
+header {background:var(--primary); color:white; text-align:center; padding:1rem; font-weight:600;}
+.container {max-width:400px; margin:0 auto; padding:1rem;}
+button {background:var(--primary); color:white; border:none; border-radius:8px; padding:0.8rem; margin-top:0.5rem; width:100%; font-size:1rem; cursor:pointer;}
+button.secondary {background:var(--secondary); color:#222;}
+input,select {width:100%; padding:0.7rem; margin-top:0.3rem; border-radius:6px; border:1px solid #ccc; font-size:1rem;}
+.screen{display:none;}
+.active{display:block;}
+.nav{position:fixed; bottom:0; left:0; right:0; background:white; display:flex; border-top:1px solid #ddd;}
+.nav button{flex:1; margin:0; border-radius:0; font-size:0.9rem; padding:0.8rem; background: white; color: var(--primary); font-weight: 600; border-top: 2px solid #ddd;}
+.nav button:hover {background: var(--primary); color: white;}
+.card{background:white; border-radius:10px; box-shadow:0 2px 6px rgba(0,0,0,0.1); padding:1rem; margin-top:1rem;}
+.balance{font-size:2rem; font-weight:600; text-align:center; color:var(--primary);}
+.list{list-style:none; padding:0;}
+.list li{background:white; margin:0.3rem 0; padding:0.7rem; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,0.1); display:flex; justify-content:space-between; font-size:0.9rem;}
+.admin-table {width:100%; border-collapse:collapse;}
+.admin-table th,.admin-table td {border:1px solid #ccc; padding:6px; font-size:0.9rem;}
+.admin-table th {background:#eee;}
+</style>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/12.4.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/12.4.0/firebase-firestore.js"></script>
+
+</head>
+<body>
+
+<header>Ets GOOD DAV NET — E-Wallet</header>
+<div class="container">
+
+<!-- Connexion -->
+<div id="screen-login" class="screen active">
+<h2>Connexion</h2>
+<input id="login-phone" placeholder="Numéro de téléphone">
+<input id="login-pass" type="password" placeholder="Mot de passe">
+<button onclick="login()">Se connecter</button>
+<p style="text-align:center;margin-top:1rem;">Pas de compte ? <a href="#" onclick="show('screen-register')">Créer un compte</a></p>
+</div>
+
+<!-- Inscription -->
+<div id="screen-register" class="screen">
+<h2>Créer un compte</h2>
+<input id="reg-name" placeholder="Nom complet">
+<input id="reg-phone" placeholder="Téléphone">
+<input id="reg-pass" type="password" placeholder="Mot de passe">
+<button onclick="register()">Créer</button>
+<button class="secondary" onclick="show('screen-login')">Retour</button>
+</div>
+
+<!-- Dashboard -->
+<div id="screen-dashboard" class="screen">
+<div class="card">
+<div>Solde actuel</div>
+<div class="balance" id="balance">0 XOF</div>
+<div style="text-align:center;">
+<button onclick="show('screen-deposit')">💰 Dépôt</button>
+<button onclick="show('screen-withdraw')">💸 Retrait</button>
+<button onclick="show('screen-payqr')">📷 Paiement QR</button>
+</div>
+</div>
+</div>
+
+<!-- Dépôt -->
+<div id="screen-deposit" class="screen">
+<h2>Dépôt</h2>
+<select id="dep-network"></select>
+<input id="dep-amount" type="number" placeholder="Montant (XOF)">
+<button onclick="deposit()">Valider dépôt</button>
+<button class="secondary" onclick="show('screen-dashboard')">Retour</button>
+</div>
+
+<!-- Retrait -->
+<div id="screen-withdraw" class="screen">
+<h2>Retrait</h2>
+<select id="with-network"></select>
+<input id="with-amount" type="number" placeholder="Montant (XOF)">
+<button onclick="withdraw()">Confirmer retrait</button>
+<button class="secondary" onclick="show('screen-dashboard')">Retour</button>
+</div>
+
+<!-- Paiement QR (interne) -->
+<div id="screen-payqr" class="screen">
+<h2>Paiement QR</h2>
+<input id="qr-merchant" placeholder="Numéro destinataire">
+<input id="qr-amount" type="number" placeholder="Montant (XOF)">
+<button onclick="payQR()">Payer maintenant</button>
+<button class="secondary" onclick="show('screen-dashboard')">Retour</button>
+</div>
+
+<!-- Historique -->
+<div id="screen-history" class="screen">
+<h2>Historique</h2>
+<ul id="history-list" class="list"></ul>
+</div>
+
+<!-- Profil -->
+<div id="screen-profile" class="screen">
+<h2>Profil</h2>
+<p><b>Nom :</b> <span id="prof-name"></span></p>
+<p><b>Téléphone :</b> <span id="prof-phone"></span></p>
+<button onclick="show('screen-pass')">Changer le mot de passe</button>
+<button onclick="logout()">Se déconnecter</button>
+</div>
+
+<!-- Modifier mot de passe -->
+<div id="screen-pass" class="screen">
+<h2>Modifier le mot de passe</h2>
+<input id="old-pass" type="password" placeholder="Ancien mot de passe">
+<input id="new-pass" type="password" placeholder="Nouveau mot de passe">
+<button onclick="changePassword()">Mettre à jour</button>
+<button class="secondary" onclick="show('screen-profile')">Retour</button>
+</div>
+
+<!-- Admin -->
+<div id="screen-admin" class="screen">
+<h2>Admin — Comptes enregistrés</h2>
+<table class="admin-table" id="admin-table">
+<thead><tr><th>Nom</th><th>Téléphone</th><th>Solde</th><th>Actions</th></tr></thead>
+<tbody></tbody>
+</table>
+
+<h3>Modifier les réseaux</h3>
+<input type="text" id="newNetwork" placeholder="Ajouter un réseau">
+<button onclick="addNetwork()">Ajouter</button>
+<ul id="networkList"></ul>
+
+<button class="secondary" onclick="show('screen-dashboard')">Retour</button>
+</div>
+
+</div>
+
+<!-- Nav -->
+<div class="nav">
+  <button onclick="show('screen-dashboard')">Accueil</button>
+  <button onclick="show('screen-deposit')">Dépôt</button>
+  <button onclick="show('screen-payqr')">Paiement QR</button>
+  <button onclick="show('screen-history')">Historique</button>
+  <button onclick="show('screen-profile')">Profil</button>
+  <button onclick="adminLogin()">Admin</button>
+</div>
+
+<script>
+// 🔹 Firebase configuration
+const firebaseConfig = {
+  apiKey: "AIzaSyBveII1XKZZzCL1PfQYGcjHVu2ejwrB00c",
+  authDomain: "moncompte-431ef.firebaseapp.com",
+  projectId: "moncompte-431ef",
+  storageBucket: "moncompte-431ef.appspot.com",
+  messagingSenderId: "403322326169",
+  appId: "1:403322326169:web:5c130a9ef115e207f53c08"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+// 🔹 Variables globales
+let user = null;
+let balance = 0;
+let history = [];
+let networks = ["MTN","Moov","Celtis","Microfinance GOOD DAV NET"];
+
+// 🔹 Navigation et affichage
+function show(id){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  if(id==='screen-history') renderHistory();
+  if(id==='screen-profile') renderProfile();
+  if(id==='screen-dashboard') document.getElementById('balance').textContent = balance + ' XOF';
+}
+
+// 🔹 Réseaux
+function renderNetworkOptions(){
+  const dep=document.getElementById('dep-network');
+  const wit=document.getElementById('with-network');
+  dep.innerHTML=''; wit.innerHTML='';
+  networks.forEach(net=>{
+    const o1=document.createElement('option'); o1.value=net; o1.textContent=net; dep.appendChild(o1);
+    const o2=document.createElement('option'); o2.value=net; o2.textContent=net; wit.appendChild(o2);
+  });
+}
+function renderNetworkList(){
+  const ul=document.getElementById('networkList'); ul.innerHTML='';
+  networks.forEach((net,i)=>{
+    const li=document.createElement('li'); li.textContent=net+' ';
+    const btn=document.createElement('button'); btn.textContent='Supprimer';
+    btn.onclick=()=>{ networks.splice(i,1); renderNetworkList(); renderNetworkOptions(); };
+    li.appendChild(btn); ul.appendChild(li);
+  });
+}
+function addNetwork(){
+  const val=document.getElementById('newNetwork').value.trim();
+  if(!val) return alert('Nom vide');
+  networks.push(val);
+  renderNetworkList();
+  renderNetworkOptions();
+  document.getElementById('newNetwork').value='';
+}
+
+// 🔹 Authentification
+function login(){
+  const phone=document.getElementById('login-phone').value;
+  const pass=document.getElementById('login-pass').value;
+  db.collection("users").doc(phone).get().then(doc=>{
+    if(doc.exists && doc.data().pass===pass){
+      user = doc.data(); user.phone = phone;
+      balance = user.balance || 0;
+      history = user.history || [];
+      show('screen-dashboard');
+    }else alert("Identifiants invalides !");
+  });
+}
+function register(){
+  const name=document.getElementById('reg-name').value;
+  const phone=document.getElementById('reg-phone').value;
+  const pass=document.getElementById('reg-pass').value;
+  if(!name||!phone||!pass){alert('Remplis tous les champs');return;}
+  db.collection("users").doc(phone).set({name,pass,balance:0,history:[]}).then(()=>{
+    alert('Compte créé ! Connecte-toi maintenant.');
+    show('screen-login');
+  });
+}
+
+// 🔹 Déconnexion
+function logout(){ user=null; balance=0; history=[]; show('screen-login'); }
+
+// 🔹 Sauvegarde Firestore
+function saveUser(){ if(user) db.collection("users").doc(user.phone).set({name:user.name,pass:user.pass,balance:balance,history:history}); }
+
+// 🔹 Dépôt / Retrait
+function deposit(){
+  const amt=parseFloat(document.getElementById('dep-amount').value);
+  if(isNaN(amt)||amt<=0)return alert('Montant invalide');
+  balance+=amt;
+  history.unshift({type:'Dépôt',amount:amt,net:document.getElementById('dep-network').value,date:new Date().toLocaleString()});
+  saveUser(); alert('Dépôt effectué !'); show('screen-dashboard');
+}
+function withdraw(){
+  const amt=parseFloat(document.getElementById('with-amount').value);
+  if(isNaN(amt)||amt<=0)return alert('Montant invalide');
+  if(amt>balance)return alert('Solde insuffisant');
+  balance-=amt;
+  history.unshift({type:'Retrait',amount:amt,net:document.getElementById('with-network').value,date:new Date().toLocaleString()});
+  saveUser(); alert('Retrait effectué !'); show('screen-dashboard');
+}
+
+// 🔹 Paiement interne
+function payQR(){
+  const destID=document.getElementById('qr-merchant').value.trim();
+  const amt=parseFloat(document.getElementById('qr-amount').value);
+  if(!destID||isNaN(amt)||amt<=0) return alert('Remplis tous les champs');
+  if(amt>balance) return alert('Solde insuffisant');
+  db.collection("users").doc(destID).get().then(doc=>{
+    if(!doc.exists) return alert('Utilisateur introuvable');
+    balance-=amt;
+    history.unshift({type:'Paiement interne',amount:amt,net:destID,date:new Date().toLocaleString()});
+    saveUser();
+    let dest=doc.data(); dest.balance=(dest.balance||0)+amt; dest.history=dest.history||[];
+    dest.history.unshift({type:'Paiement reçu',amount:amt,net:user.phone,date:new Date().toLocaleString()});
+    db.collection("users").doc(destID).set(dest);
+    alert(`Paiement de ${amt} XOF effectué vers ${destID}`);
+    show('screen-dashboard');
+  });
+}
+
+// 🔹 Historique / Profil
+function renderHistory(){
+  const ul=document.getElementById('history-list'); ul.innerHTML='';
+  history.forEach(t=>{
+    const li=document.createElement('li');
+    li.textContent=`${t.type} ${t.amount} XOF — ${t.net} (${t.date})`;
+    ul.appendChild(li);
+  });
+}
+function renderProfile(){
+  document.getElementById('prof-name').textContent=user?.name||'';
+  document.getElementById('prof-phone').textContent=user?.phone||'';
+}
+function changePassword(){
+  const oldP=document.getElementById('old-pass').value;
+  const newP=document.getElementById('new-pass').value;
+  if(oldP!==user.pass)return alert('Ancien mot de passe incorrect');
+  if(!newP)return alert('Entrer un nouveau mot de passe');
+  user.pass=newP; saveUser(); alert('Mot de passe mis à jour'); show('screen-profile');
+}
+
+// 🔹 Admin simple
+function adminLogin(){
+  const pw = prompt('Mot de passe admin :');
+  if(pw!=='52522') return alert('Mot de passe incorrect');
+  db.collection("users").get().then(snap=>{
+    const tbody=document.querySelector('#admin-table tbody'); tbody.innerHTML='';
+    snap.forEach(doc=>{
+      const u=doc.data(); const tr=document.createElement('tr');
+      tr.innerHTML=`<td>${u.name}</td><td>${doc.id}</td><td>${u.balance} XOF</td>
+      <td>
+      <button onclick="resetUser('${doc.id}')">Réinitialiser mot de passe</button>
+      <button onclick="deleteUser('${doc.id}')">Supprimer</button>
+      </td>`;
+      tbody.appendChild(tr);
+    });
+    show('screen-admin');
+  });
+}
+function resetUser(phone){
+  const temp=prompt('Nouveau mot de passe temporaire :');
+  if(!temp)return;
+  db.collection("users").doc(phone).update({pass:temp}).then(()=>alert('Mot de passe réinitialisé !'));
+}
+function deleteUser(phone){
+  if(confirm('Supprimer ce compte ?'))
+    db.collection("users").doc(phone).delete().then(()=>adminLogin());
+}
+
+// 🔹 Initialisation
+document.addEventListener('DOMContentLoaded', ()=>{
+  renderNetworkOptions(); renderNetworkList();
+});
+</script>
+</body>
+</html>
